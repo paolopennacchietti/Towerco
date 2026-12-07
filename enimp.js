@@ -1,0 +1,10 @@
+const {chromium}=require('playwright');
+(async()=>{const b=await chromium.launch();const pg=await b.newPage();const errs=[];pg.on('pageerror',e=>errs.push(e.message));
+await pg.addInitScript(()=>{window.__w=[];
+window.claude={use:async n=>{if(n==='db')return{collection:()=>({onSnapshot:ok=>setTimeout(()=>ok({size:0,docs:[]}),10)}),doc:p=>({id:p,onSnapshot:()=>{},update:async d=>{window.__w.push(['u',p,d])},set:async d=>{window.__w.push(['s',p,d])}})};if(n==='user')return{can:async()=>true,id:async()=>'u'};return null}}});
+await pg.goto('file:///home/claude/register_clean.html');await pg.waitForTimeout(800);
+await pg.click('#impBtn');await pg.setInputFiles('.ov input[type=file]','/tmp/t_en.xlsx');await pg.waitForTimeout(2500);
+console.log((await pg.evaluate(()=>document.querySelector('.modal').innerText)).replace(/\n+/g,' | ').slice(0,700));
+await pg.evaluate(()=>[...document.querySelectorAll('.modal button')].find(b=>/^Import \d+/.test(b.textContent)).click());await pg.waitForTimeout(1500);
+console.log(JSON.stringify(await pg.evaluate(()=>window.__w.map(w=>[w[1],w[2].pw]))));
+console.log('errs',errs);await b.close()})();

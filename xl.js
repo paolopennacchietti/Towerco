@@ -1,0 +1,9 @@
+const {chromium}=require('playwright');const fs=require('fs');
+(async()=>{const b=await chromium.launch();const pg=await b.newPage();const errs=[];pg.on('pageerror',e=>errs.push(e.message));
+await pg.addInitScript(()=>{const mk=(id,eq)=>({id,pw:{grid:'On-grid',encl:['Shelter','Outdoor cabinet'],ed:[{m:'Eki',l:6,w:3},{m:'Hayat',l:1.2,w:0.8}],racks:6},name:'Site '+id,category:'BTS',stype:'GBT - Monopole',structure:'GBT',height:35,landlord:'Private',route:'SR',acc:'A1',ms:{},tenant:'Ooredoo',equip:eq});
+const E=(t,o,az)=>({id:'e'+Math.random(),t,m:t==='MW_DISH'?'MW dish 0.6 m':'M-'+t,q:1,ht:30,az,o,n:''});
+const docs=[mk('S1',[E('ANTENNA','Ooredoo Qatar',0),E('RRU','Ooredoo Qatar',0),E('MW_DISH','Ooredoo Qatar',10),E('ANTENNA','Vodafone Qatar',120)]),mk('S2',[E('ANTENNA','Kahramaa',5)])].map(d=>({id:d.id,data:()=>JSON.parse(JSON.stringify(d))}));
+window.claude={use:async n=>{if(n==='db')return{collection:()=>({onSnapshot:ok=>setTimeout(()=>ok({size:2,docs}),10)}),doc:p=>({onSnapshot:()=>{},update:async()=>{},set:async()=>{}})};if(n==='user')return{can:async()=>true,id:async()=>'u'};if(n==='downloads')return{save:async o=>{const buf=await new Response(o.data).arrayBuffer();const u=new Uint8Array(buf);let bin='';for(let i=0;i<u.length;i+=8192)bin+=String.fromCharCode.apply(null,u.subarray(i,i+8192));window.__dl={name:o.filename,b64:btoa(bin)}}};return null}}});
+await pg.goto('file:///home/claude/register_clean.html');await pg.waitForTimeout(800);
+await pg.evaluate(()=>exportXlsx());await pg.waitForTimeout(1500);
+console.log('toast0',await pg.evaluate(()=>document.getElementById('toast').textContent),errs);const d=await pg.evaluate(()=>window.__dl);fs.writeFileSync('/tmp/full.xlsx',Buffer.from(d.b64,'base64'));console.log(d.name,'toast:',await pg.evaluate(()=>document.getElementById('toast').textContent));console.log('errs',errs);await b.close()})();

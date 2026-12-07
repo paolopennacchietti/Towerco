@@ -1,0 +1,11 @@
+const {chromium}=require('playwright');
+(async()=>{const b=await chromium.launch();const pg=await b.newPage();const errs=[];pg.on('pageerror',e=>errs.push(e.message));
+await pg.addInitScript(()=>{window.__u=[];const old={id:'S1',name:'Old',category:'BTS',stype:'GBT - Monopole',structure:'GBT',height:35,landlord:'Private',route:'SR',acc:'A1',ms:{},pw:{grid:'On-grid',encl:['Outdoor cabinet']}};
+ window.claude={use:async n=>n==='db'?{collection:()=>({onSnapshot:ok=>setTimeout(()=>ok({size:1,docs:[{id:'S1',data:()=>old}]}),10)}),doc:p=>({onSnapshot:()=>{},update:async d=>{window.__u.push(d)},set:async()=>{}})}:n==='user'?{can:async()=>true}:null}});
+await pg.goto('file:///home/claude/register_tt.html');await pg.waitForTimeout(700);
+await pg.evaluate(()=>{activeId='S1';view='site';activePhase='Power System';renderAll()});
+const has=()=>pg.evaluate(()=>/19" racks/.test(document.body.innerText));
+console.log('cabinet:',await has());
+await pg.selectOption('select:has(option[value=Shelter])','Shelter');await pg.waitForTimeout(300);
+await pg.evaluate(()=>{sites.S1.pw={grid:'On-grid',encl:['Shelter']};renderAll()});console.log('shelter:',await has());
+console.log(errs);await b.close()})();

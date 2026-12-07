@@ -1,0 +1,12 @@
+const {chromium}=require('playwright');
+(async()=>{const b=await chromium.launch();const pg=await b.newPage();const errs=[];pg.on('pageerror',e=>errs.push(e.message));pg.on('console',m=>{if(m.type()==='error')errs.push(m.text())});
+await pg.addInitScript(()=>{window.__w=[];const old={id:'QA-OLD-1',name:'Old',category:'Existing',stype:'GBT - Monopole',structure:'GBT',height:30,landlord:'Private',route:'SR',acc:'A1',tenant:'Ooredoo',ms:{},pw:{rms:'Yes',r1mfr:'X'}};
+ window.claude={use:async n=>n==='db'?{collection:()=>({onSnapshot:ok=>setTimeout(()=>ok({size:1,docs:[{id:'QA-OLD-1',data:()=>old}]}),10)}),doc:p=>({id:p,onSnapshot:()=>{},update:async d=>{window.__w.push(['u',p,d])},set:async d=>{window.__w.push(['s',p,d])}})}:n==='user'?{can:async()=>true}:n==='downloads'?{save:async o=>{window.__dl=o.filename}}:null}});
+await pg.goto('file:///home/claude/register_tt.html');await pg.waitForTimeout(700);
+await pg.click('#impBtn');await pg.setInputFiles('.ov input[type=file]','/tmp/t_import.xlsx');await pg.waitForTimeout(4000);
+console.log((await pg.evaluate(()=>document.querySelector('.modal').innerText)).slice(0,1200));
+const t0=Date.now();await pg.evaluate(()=>[...document.querySelectorAll('.modal button')].find(b=>/^Import \d+/.test(b.textContent)).click());await pg.waitForFunction(()=>/imported/.test(document.querySelector('.modal').innerText),null,{timeout:60000});
+console.log('write ms',Date.now()-t0);
+const r=await pg.evaluate(()=>{const w=window.__w;const g=id=>w.find(x=>x[1]==='sites/'+id);return {n:w.length,t1:g('QA-T-00001'),old:g('QA-OLD-1'),t0:g('QA-T-00000')}});
+console.log(r.n);console.log(JSON.stringify(r.old));console.log(JSON.stringify(r.t1).slice(0,1500));console.log(JSON.stringify(r.t0).slice(0,900));
+console.log('errors',errs);await b.close()})();
