@@ -48,3 +48,6 @@ On the Civil Works tabs (6 for ground-based towers, 7 for rooftop) the register 
 - Set the RISA tower model (.eri) and the RISA API folder on the card. Items missing a model, height or azimuth are skipped and listed as warnings.
 - A ratio at or below 1.00 is not a design sign-off: review the full RISA results.
 - Code: the RISA block inside the module script at the end of `index.html`, and the `window.risaCard` call in `structPanel`.
+
+## Export All
+The Export menu has **Export All: one row per site, every tab (.xlsx)**. It writes `Export_All.xlsx` with one sheet and one row per site. Columns follow the register's tab order and each header starts with the tab name. Milestone tabs give Planned date, Actual date, Status, Notes and Documents per milestone; Search Ring adds up to eight candidates; Tenant Equipment gives counts, EPA and one equipment-list cell per tenant.

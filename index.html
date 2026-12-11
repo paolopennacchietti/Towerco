@@ -1414,6 +1414,54 @@ async function exportXlsx(){
   S.push({name:'Structure',rows:st},{name:'Power system',rows:powerRows(L)},{name:'Billing',rows:billRows(L)},{name:'EPA summary',rows:ep});
   const dl=await claude.use('downloads');if(!dl){toast('Downloads aren’t available in this view.');return}
   try{await dlSave(dl,{filename:'Site_Milestone_Register.xlsx',data:buildXlsx(S)});toast('Workbook saved with '+S.length+' sheets, equipment in one tab per tenant'+(TS.cut?'. '+TS.cut+' item(s) beyond 24 antennas / 25 RRUs / 60 MW dishes were left out of the tenant tabs.':'.'))}catch(e){if(e&&e.code!=='cancelled')toast('Couldn’t save the file'+(e&&(e.code||e.message)?' ('+(e.code||e.message)+')':'')+'. Try opening the register in its own browser tab.')}}
+/* Export All: one row per site, every value from all tabs, in tab order */
+async function exportAll(){
+  const L=siteList();if(!L.length){toast('No sites to export.');return}
+  CAPR=[];try{exportSites()}finally{var got=CAPR;CAPR=null}
+  const sRows=got[0].rows,sIdx={};sRows.slice(1).forEach(r=>sIdx[r[0]]=r);
+  const pRows=powerRows(L),pIdx={};pRows.slice(1).forEach(r=>pIdx[r[0]]=r);
+  const bRows=billRows(L),bIdx={};bRows.slice(1).forEach(r=>bIdx[r[0]]=r);
+  const r4=v=>Math.round(v*10000)/10000,nv=v=>v==null||v===''?'':v,cap=t=>t.length>32000?t.slice(0,31990)+' …':t;
+  const NC=Math.min(8,Math.max(3,...L.map(s=>(s.cands||[]).length)));
+  const sec=[];
+  /* summary */
+  sec.push({h:['Milestones applicable','Milestones done','Milestones overdue','Progress (%)','Next milestone'],r:s=>{const st=stats(s);return [st.ap.length,st.done,st.od,st.ap.length?Math.round(st.done*100/st.ap.length):'',st.next?st.next.id+' '+st.next.name:'All complete']}});
+  TABS.forEach(p=>{const lab=phLabel(p)+' | ';
+    if(p===SD_TAB){
+      sec.push({h:sRows[0].slice(2).concat(['Manufacturer','Model','Height confirmed on','Nominal height (m)','Building height (m)','Top of Structure height (m)','Foundation design files']).map(x=>lab+x),
+        r:s=>{const N=nomH(s);return (sIdx[s.id]||[]).slice(2).concat([s.mfr||'',s.smodel||'',s.hconf||'',N.h==null?(N.na?'Not Applicable':''):r4(N.h),isRoof(s)&&s.bldg!==''&&s.bldg!=null?s.bldg:'',isRoof(s)&&tosOf(s)!=null?tosOf(s):'',(s.fdn||[]).map(d=>d.n+(d.u?' ('+d.u+')':'')).join(' | ')])}});return}
+    if(p===PW_TAB){sec.push({h:pRows[0].slice(2).map(x=>lab+x),r:s=>(pIdx[s.id]||[]).slice(2)});return}
+    if(p==='Billing'){sec.push({h:bRows[0].slice(2).map(x=>lab+x),r:s=>(bIdx[s.id]||[]).slice(2)});return}
+    if(p===TE_TAB){
+      const h=[];TENANTS.forEach(t=>h.push(lab+t+' | Tenant type',lab+t+' | Antennas (units)',lab+t+' | RRUs (units)',lab+t+' | MW dishes (units)',lab+t+' | EPA (m²)',lab+t+' | Normalized EPA (m²)',lab+t+' | Equipment list'));
+      h.push(lab+'All tenants | Units',lab+'All tenants | EPA (m²)',lab+'All tenants | Normalized EPA (m²)',lab+'All tenants | EPA note');
+      sec.push({h,r:s=>{const E=s.equip||[],N=nomH(s),out=[];if(E.length)epaPrep(E);
+        const q=e=>Math.max(1,Math.round(Number(e.q))||1);
+        TENANTS.forEach(t=>{const l=E.filter(e=>ownerOf(e)===t);
+          if(!l.length){out.push('','','','','','','');return}
+          const T=tenSum(l,N),cnt=ty=>l.filter(e=>e.t===ty).reduce((n,e)=>n+q(e),0);
+          const txt=l.map(e=>(e.t==='MW_DISH'?'MW dish':e.t==='ANTENNA'?'Antenna':e.t==='RRU'?'RRU':e.t)+': '+(e.m||'')+(e.n?' ('+e.n+')':'')+(q(e)>1?' x'+q(e):'')+', azimuth '+(e.az==null?'n/a':e.az+'°')+', height '+(e.ht==null?'n/a':e.ht+' m')).join(' | ');
+          out.push(t==='Ooredoo Qatar'?'':ttOf(s,t),cnt('ANTENNA'),cnt('RRU'),cnt('MW_DISH'),r4(T.tot),N.na?'Not Applicable':N.err?'':r4(T.norm),cap(txt))});
+        if(E.length){const T=tenSum(E,N);out.push(T.units,r4(T.tot),N.na?'Not Applicable':N.err?'':r4(T.norm),[N.err?N.err:'',T.miss?T.miss+' unit(s) without EPA':'',T.noH?T.noH+' line(s) without mounting height':''].filter(Boolean).join('; '))}
+        else out.push('','','','');
+        return out}});return}
+    /* milestone phases */
+    const ml=MS.filter(m=>m.phase===p),h=[];
+    if(p===P_SR){h.push(lab+'Selected candidate');for(let i=1;i<=NC;i++)['name','location','latitude','longitude','landlord','structure type','height (m)','loading category','survey status','selected','notes'].forEach(f=>h.push(lab+'Candidate '+i+' '+f))}
+    if(p===P_WO)h.push(lab+'Work order outcome');
+    if(p===P_ACC)h.push(lab+'Acceptance path');
+    ml.forEach(m=>['Planned date','Actual date','Status','Notes','Documents (type: name - location)'].forEach(f=>h.push(lab+m.id+' '+m.name+' | '+f)));
+    sec.push({h,r:s=>{const out=[];
+      if(p===P_SR){const C=s.cands||[],sel=C.find(c=>c.id===s.selCand);out.push(sel?sel.name:'');for(let i=0;i<NC;i++){const c=C[i];if(!c){out.push('','','','','','','','','','','');continue}out.push(c.name||'',c.loc||'',nv(c.lat),nv(c.lng),c.landlord||'',c.stype||'TBD',nv(c.ht),c.ld||'',c.status||'',s.selCand===c.id?'Yes':'',c.notes||'')}}
+      if(p===P_WO)out.push(OUTS[s.outcome]||'');
+      if(p===P_ACC)out.push(ACCS[s.acc]||'');
+      ml.forEach(m=>{const r=rec(s,m.id),ap=applicable(m,s);out.push(r.p||'',r.a||'',ap?status(s,m).t:'N/A',r.n||'',(r.d||[]).map(d=>(d.c||'Doc')+': '+d.n+' - '+(d.u||('asset '+d.i))).join(' | '))});
+      return out}});
+  });
+  const head=['Site ID','Site name'];sec.forEach(x=>head.push(...x.h));
+  const rows=[head];L.forEach(s=>{const r=[s.id,s.name];sec.forEach(x=>{const v=x.r(s);for(let i=0;i<x.h.length;i++)r.push(v[i]==null?'':v[i])});rows.push(r)});
+  const dl=await claude.use('downloads');if(!dl){toast('Downloads aren’t available in this view.');return}
+  try{await dlSave(dl,{filename:'Export_All.xlsx',data:buildXlsx([{name:'Export All',rows}])});toast('Export All saved: '+L.length+' site'+(L.length===1?'':'s')+', one row each, '+head.length+' columns.')}catch(e){if(e&&e.code!=='cancelled')toast('Couldn’t save the file'+(e&&(e.code||e.message)?' ('+(e.code||e.message)+')':'')+'. Try opening the register in its own browser tab.')}}
 function exportTracker(){
   const L=siteList();const head=['Site ID','Site name','OpCo / tenant','Site category','Structure','Structure detail','Landlord type','Order route','Acceptance path','Work order outcome','Area / district','On hold (Y)','Order start date','Target Completion Date'];
   const gap=Array(16).fill('');const rows=[head.concat(Array(16).fill('(calculated in Tracker)'),['Structure height (m)','Loading category','Latitude (decimal degrees)','Longitude (decimal degrees)'],MS.map(m=>m.id+' '+m.name))];
@@ -1483,7 +1531,7 @@ async function syncSheet(){
 }
 $('syncBtn').onclick=syncSheet;
 
-$('expBtn').onclick=e=>{e.stopPropagation();const mn=$('menu');if(!mn.hidden){mn.hidden=true;return}mn.replaceChildren(h('button',{text:'Everything in one Excel workbook (.xlsx)',onclick:()=>{mn.hidden=true;exportXlsx()}}),h('button',{text:'Actual dates: paste into Tracker (CSV)',onclick:()=>{mn.hidden=true;exportTracker()}}),h('button',{text:'Full register with planned dates, notes, documents (CSV)',onclick:()=>{mn.hidden=true;exportRegister()}}),h('button',{text:'Search ring candidates (CSV)',onclick:()=>{mn.hidden=true;exportCands()}}),h('button',{text:'Site list with coordinates (CSV)',onclick:()=>{mn.hidden=true;exportSites()}}),h('button',{text:'Planned equipment (CSV)',onclick:()=>{mn.hidden=true;exportEquip()}}),h('button',{text:'Equipment per tenant, one tab each (.xlsx, antenna / RRU / MW layout)',onclick:()=>{mn.hidden=true;exportTenantFmt()}}),h('button',{text:'Register in import format (.xlsx) for bulk update',onclick:()=>{mn.hidden=true;exportImportFmt(false)}}));mn.hidden=false};
+$('expBtn').onclick=e=>{e.stopPropagation();const mn=$('menu');if(!mn.hidden){mn.hidden=true;return}mn.replaceChildren(h('button',{text:'Export All: one row per site, every tab (.xlsx)',onclick:()=>{mn.hidden=true;exportAll()}}),h('button',{text:'Everything in one Excel workbook (.xlsx)',onclick:()=>{mn.hidden=true;exportXlsx()}}),h('button',{text:'Actual dates: paste into Tracker (CSV)',onclick:()=>{mn.hidden=true;exportTracker()}}),h('button',{text:'Full register with planned dates, notes, documents (CSV)',onclick:()=>{mn.hidden=true;exportRegister()}}),h('button',{text:'Search ring candidates (CSV)',onclick:()=>{mn.hidden=true;exportCands()}}),h('button',{text:'Site list with coordinates (CSV)',onclick:()=>{mn.hidden=true;exportSites()}}),h('button',{text:'Planned equipment (CSV)',onclick:()=>{mn.hidden=true;exportEquip()}}),h('button',{text:'Equipment per tenant, one tab each (.xlsx, antenna / RRU / MW layout)',onclick:()=>{mn.hidden=true;exportTenantFmt()}}),h('button',{text:'Register in import format (.xlsx) for bulk update',onclick:()=>{mn.hidden=true;exportImportFmt(false)}}));mn.hidden=false};
 $('impBtn').onclick=openImport;
 document.addEventListener('click',e=>{$('menu').hidden=true;if(!$('srch').contains(e.target)&&e.target!==$('gs'))$('srch').hidden=true});
 function runSearch(){const gs=$('gs'),srch=$('srch'),q=gs.value.trim().toLowerCase();if(!q){srch.hidden=true;return}
