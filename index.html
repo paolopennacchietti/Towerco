@@ -689,6 +689,7 @@ function structPanel(s){
   if(gbt)wrap.append(h('div',{style:'margin-top:14px;padding-top:12px;border-top:1px solid var(--line,#8884)'},
     h('div',{style:'font-weight:650',text:'Foundation design (GBT)'}),
     docsBlock(s,{id:'FDN'},(sites[s.id]||s).fdn||[],ro,{label:'Foundation design documents',cat:'Drawing / design',empty:'No foundation design uploaded yet. Upload the design drawings or calculation report (PDF, image) or add a link.'})));
+  wrap.append(window.risaCard?window.risaCard(cur,ro):h('div',{class:'card',style:'margin-top:12px'},h('div',{style:'font-weight:650',text:'Structural analysis (RISA Tower)'}),h('div',{style:'font-size:12px;color:var(--muted);margin-top:4px',text:'Available only in the installed desktop app with full access allowed. Open this register in the Claude desktop app, choose Install as app, then reopen it from the installed app.'})));
   return wrap}
 
 /* ---------- portfolio ---------- */
@@ -1413,6 +1414,54 @@ async function exportXlsx(){
   S.push({name:'Structure',rows:st},{name:'Power system',rows:powerRows(L)},{name:'Billing',rows:billRows(L)},{name:'EPA summary',rows:ep});
   const dl=await claude.use('downloads');if(!dl){toast('Downloads aren’t available in this view.');return}
   try{await dlSave(dl,{filename:'Site_Milestone_Register.xlsx',data:buildXlsx(S)});toast('Workbook saved with '+S.length+' sheets, equipment in one tab per tenant'+(TS.cut?'. '+TS.cut+' item(s) beyond 24 antennas / 25 RRUs / 60 MW dishes were left out of the tenant tabs.':'.'))}catch(e){if(e&&e.code!=='cancelled')toast('Couldn’t save the file'+(e&&(e.code||e.message)?' ('+(e.code||e.message)+')':'')+'. Try opening the register in its own browser tab.')}}
+/* Export All: one row per site, every value from all tabs, in tab order */
+async function exportAll(){
+  const L=siteList();if(!L.length){toast('No sites to export.');return}
+  CAPR=[];try{exportSites()}finally{var got=CAPR;CAPR=null}
+  const sRows=got[0].rows,sIdx={};sRows.slice(1).forEach(r=>sIdx[r[0]]=r);
+  const pRows=powerRows(L),pIdx={};pRows.slice(1).forEach(r=>pIdx[r[0]]=r);
+  const bRows=billRows(L),bIdx={};bRows.slice(1).forEach(r=>bIdx[r[0]]=r);
+  const r4=v=>Math.round(v*10000)/10000,nv=v=>v==null||v===''?'':v,cap=t=>t.length>32000?t.slice(0,31990)+' …':t;
+  const NC=Math.min(8,Math.max(3,...L.map(s=>(s.cands||[]).length)));
+  const sec=[];
+  /* summary */
+  sec.push({h:['Milestones applicable','Milestones done','Milestones overdue','Progress (%)','Next milestone'],r:s=>{const st=stats(s);return [st.ap.length,st.done,st.od,st.ap.length?Math.round(st.done*100/st.ap.length):'',st.next?st.next.id+' '+st.next.name:'All complete']}});
+  TABS.forEach(p=>{const lab=phLabel(p)+' | ';
+    if(p===SD_TAB){
+      sec.push({h:sRows[0].slice(2).concat(['Manufacturer','Model','Height confirmed on','Nominal height (m)','Building height (m)','Top of Structure height (m)','Foundation design files']).map(x=>lab+x),
+        r:s=>{const N=nomH(s);return (sIdx[s.id]||[]).slice(2).concat([s.mfr||'',s.smodel||'',s.hconf||'',N.h==null?(N.na?'Not Applicable':''):r4(N.h),isRoof(s)&&s.bldg!==''&&s.bldg!=null?s.bldg:'',isRoof(s)&&tosOf(s)!=null?tosOf(s):'',(s.fdn||[]).map(d=>d.n+(d.u?' ('+d.u+')':'')).join(' | ')])}});return}
+    if(p===PW_TAB){sec.push({h:pRows[0].slice(2).map(x=>lab+x),r:s=>(pIdx[s.id]||[]).slice(2)});return}
+    if(p==='Billing'){sec.push({h:bRows[0].slice(2).map(x=>lab+x),r:s=>(bIdx[s.id]||[]).slice(2)});return}
+    if(p===TE_TAB){
+      const h=[];TENANTS.forEach(t=>h.push(lab+t+' | Tenant type',lab+t+' | Antennas (units)',lab+t+' | RRUs (units)',lab+t+' | MW dishes (units)',lab+t+' | EPA (m²)',lab+t+' | Normalized EPA (m²)',lab+t+' | Equipment list'));
+      h.push(lab+'All tenants | Units',lab+'All tenants | EPA (m²)',lab+'All tenants | Normalized EPA (m²)',lab+'All tenants | EPA note');
+      sec.push({h,r:s=>{const E=s.equip||[],N=nomH(s),out=[];if(E.length)epaPrep(E);
+        const q=e=>Math.max(1,Math.round(Number(e.q))||1);
+        TENANTS.forEach(t=>{const l=E.filter(e=>ownerOf(e)===t);
+          if(!l.length){out.push('','','','','','','');return}
+          const T=tenSum(l,N),cnt=ty=>l.filter(e=>e.t===ty).reduce((n,e)=>n+q(e),0);
+          const txt=l.map(e=>(e.t==='MW_DISH'?'MW dish':e.t==='ANTENNA'?'Antenna':e.t==='RRU'?'RRU':e.t)+': '+(e.m||'')+(e.n?' ('+e.n+')':'')+(q(e)>1?' x'+q(e):'')+', azimuth '+(e.az==null?'n/a':e.az+'°')+', height '+(e.ht==null?'n/a':e.ht+' m')).join(' | ');
+          out.push(t==='Ooredoo Qatar'?'':ttOf(s,t),cnt('ANTENNA'),cnt('RRU'),cnt('MW_DISH'),r4(T.tot),N.na?'Not Applicable':N.err?'':r4(T.norm),cap(txt))});
+        if(E.length){const T=tenSum(E,N);out.push(T.units,r4(T.tot),N.na?'Not Applicable':N.err?'':r4(T.norm),[N.err?N.err:'',T.miss?T.miss+' unit(s) without EPA':'',T.noH?T.noH+' line(s) without mounting height':''].filter(Boolean).join('; '))}
+        else out.push('','','','');
+        return out}});return}
+    /* milestone phases */
+    const ml=MS.filter(m=>m.phase===p),h=[];
+    if(p===P_SR){h.push(lab+'Selected candidate');for(let i=1;i<=NC;i++)['name','location','latitude','longitude','landlord','structure type','height (m)','loading category','survey status','selected','notes'].forEach(f=>h.push(lab+'Candidate '+i+' '+f))}
+    if(p===P_WO)h.push(lab+'Work order outcome');
+    if(p===P_ACC)h.push(lab+'Acceptance path');
+    ml.forEach(m=>['Planned date','Actual date','Status','Notes','Documents (type: name - location)'].forEach(f=>h.push(lab+m.id+' '+m.name+' | '+f)));
+    sec.push({h,r:s=>{const out=[];
+      if(p===P_SR){const C=s.cands||[],sel=C.find(c=>c.id===s.selCand);out.push(sel?sel.name:'');for(let i=0;i<NC;i++){const c=C[i];if(!c){out.push('','','','','','','','','','','');continue}out.push(c.name||'',c.loc||'',nv(c.lat),nv(c.lng),c.landlord||'',c.stype||'TBD',nv(c.ht),c.ld||'',c.status||'',s.selCand===c.id?'Yes':'',c.notes||'')}}
+      if(p===P_WO)out.push(OUTS[s.outcome]||'');
+      if(p===P_ACC)out.push(ACCS[s.acc]||'');
+      ml.forEach(m=>{const r=rec(s,m.id),ap=applicable(m,s);out.push(r.p||'',r.a||'',ap?status(s,m).t:'N/A',r.n||'',(r.d||[]).map(d=>(d.c||'Doc')+': '+d.n+' - '+(d.u||('asset '+d.i))).join(' | '))});
+      return out}});
+  });
+  const head=['Site ID','Site name'];sec.forEach(x=>head.push(...x.h));
+  const rows=[head];L.forEach(s=>{const r=[s.id,s.name];sec.forEach(x=>{const v=x.r(s);for(let i=0;i<x.h.length;i++)r.push(v[i]==null?'':v[i])});rows.push(r)});
+  const dl=await claude.use('downloads');if(!dl){toast('Downloads aren’t available in this view.');return}
+  try{await dlSave(dl,{filename:'Export_All.xlsx',data:buildXlsx([{name:'Export All',rows}])});toast('Export All saved: '+L.length+' site'+(L.length===1?'':'s')+', one row each, '+head.length+' columns.')}catch(e){if(e&&e.code!=='cancelled')toast('Couldn’t save the file'+(e&&(e.code||e.message)?' ('+(e.code||e.message)+')':'')+'. Try opening the register in its own browser tab.')}}
 function exportTracker(){
   const L=siteList();const head=['Site ID','Site name','OpCo / tenant','Site category','Structure','Structure detail','Landlord type','Order route','Acceptance path','Work order outcome','Area / district','On hold (Y)','Order start date','Target Completion Date'];
   const gap=Array(16).fill('');const rows=[head.concat(Array(16).fill('(calculated in Tracker)'),['Structure height (m)','Loading category','Latitude (decimal degrees)','Longitude (decimal degrees)'],MS.map(m=>m.id+' '+m.name))];
@@ -1482,7 +1531,7 @@ async function syncSheet(){
 }
 $('syncBtn').onclick=syncSheet;
 
-$('expBtn').onclick=e=>{e.stopPropagation();const mn=$('menu');if(!mn.hidden){mn.hidden=true;return}mn.replaceChildren(h('button',{text:'Everything in one Excel workbook (.xlsx)',onclick:()=>{mn.hidden=true;exportXlsx()}}),h('button',{text:'Actual dates: paste into Tracker (CSV)',onclick:()=>{mn.hidden=true;exportTracker()}}),h('button',{text:'Full register with planned dates, notes, documents (CSV)',onclick:()=>{mn.hidden=true;exportRegister()}}),h('button',{text:'Search ring candidates (CSV)',onclick:()=>{mn.hidden=true;exportCands()}}),h('button',{text:'Site list with coordinates (CSV)',onclick:()=>{mn.hidden=true;exportSites()}}),h('button',{text:'Planned equipment (CSV)',onclick:()=>{mn.hidden=true;exportEquip()}}),h('button',{text:'Equipment per tenant, one tab each (.xlsx, antenna / RRU / MW layout)',onclick:()=>{mn.hidden=true;exportTenantFmt()}}),h('button',{text:'Register in import format (.xlsx) for bulk update',onclick:()=>{mn.hidden=true;exportImportFmt(false)}}));mn.hidden=false};
+$('expBtn').onclick=e=>{e.stopPropagation();const mn=$('menu');if(!mn.hidden){mn.hidden=true;return}mn.replaceChildren(h('button',{text:'Export All: one row per site, every tab (.xlsx)',onclick:()=>{mn.hidden=true;exportAll()}}),h('button',{text:'Everything in one Excel workbook (.xlsx)',onclick:()=>{mn.hidden=true;exportXlsx()}}),h('button',{text:'Actual dates: paste into Tracker (CSV)',onclick:()=>{mn.hidden=true;exportTracker()}}),h('button',{text:'Full register with planned dates, notes, documents (CSV)',onclick:()=>{mn.hidden=true;exportRegister()}}),h('button',{text:'Search ring candidates (CSV)',onclick:()=>{mn.hidden=true;exportCands()}}),h('button',{text:'Site list with coordinates (CSV)',onclick:()=>{mn.hidden=true;exportSites()}}),h('button',{text:'Planned equipment (CSV)',onclick:()=>{mn.hidden=true;exportEquip()}}),h('button',{text:'Equipment per tenant, one tab each (.xlsx, antenna / RRU / MW layout)',onclick:()=>{mn.hidden=true;exportTenantFmt()}}),h('button',{text:'Register in import format (.xlsx) for bulk update',onclick:()=>{mn.hidden=true;exportImportFmt(false)}}));mn.hidden=false};
 $('impBtn').onclick=openImport;
 document.addEventListener('click',e=>{$('menu').hidden=true;if(!$('srch').contains(e.target)&&e.target!==$('gs'))$('srch').hidden=true});
 function runSearch(){const gs=$('gs'),srch=$('srch'),q=gs.value.trim().toLowerCase();if(!q){srch.hidden=true;return}
@@ -1513,7 +1562,7 @@ renderAll();
   }catch(e){loaded=true;renderAll()}
 })();
 </script>
-<script type="application/json" id="claude-artifacts-manifest">{"permissions": []}</script>
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
 <script type="module">
 /* Install as a desktop app (Claude desktop app). Outside it this does nothing. */
 (async()=>{
@@ -1530,6 +1579,115 @@ renderAll();
     x.lineWidth=5;[[1,18],[1,30]].forEach(([s,r])=>{x.beginPath();x.arc(128,34,r,-2.2,-0.94);x.stroke();x.beginPath();x.arc(128,34,r,Math.PI+0.94,Math.PI+2.2);x.stroke()});
     return c.toDataURL('image/png')};
   try{await desktop.app.dock.setIcon(icon())}catch(e){}
+  /* ---- RISA Tower structural analysis (local API) ---- */
+  if(desktop.fs&&desktop.childProcess){
+    const ls=k=>{try{return localStorage.getItem(k)||''}catch(e){return ''}},ss=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+    const J=(d,...p)=>d.replace(/[\\\/]+$/,'')+'\\'+p.join('\\');
+    const q=s=>'"'+s+'"';
+    const state={running:false,log:'',msg:'',res:null};
+    function collect(s){
+      const ant=[],mw=[],warn=[];
+      (s.equip||[]).forEach(e=>{const n=Math.max(1,e.q||1);
+        if(e.t==='MW_DISH'){const d=/MW dish ([\d.]+) m/.exec(e.m||'');
+          if(!d||e.ht==null||!(Number(e.ht)>0)){warn.push('MW dish skipped (needs a diameter and a height): '+(e.m||'?'));return}
+          for(let i=0;i<n;i++)mw.push([Number(d[1]),Number(e.ht)])}
+        else if(e.t==='ANTENNA'||e.t==='RRU'){
+          if(!e.m||e.ht==null||!(Number(e.ht)>0)||e.az==null||!(Number(e.az)>=0&&Number(e.az)<360)){warn.push('Skipped (needs model, height and azimuth 0-359): '+(e.m||'?'));return}
+          for(let i=0;i<n;i++)ant.push([e.m,Number(e.ht),Number(e.az)])}
+        else warn.push('Not sent to RISA (no wind load defined): '+(EQT[e.t]||e.t)+' '+(e.m||''))});
+      return {ant,mw,warn}}
+    const sigOf=(s,L)=>JSON.stringify([s.risaModel||'',L.ant,L.mw]);
+    function workbook(s,L){
+      const ran=[['Tower analysis input (generated by the Site Milestone Register)'],['Heights in metres. Azimuth in degrees, leg A = 0.'],[],[]];
+      const hr=['Site_ID','Tower_Model'],n=Math.max(1,L.ant.length);
+      for(let i=1;i<=n;i++)hr.push('Antenna_'+i,'Height_'+i,'Azimuth_'+i);
+      const row=[s.id,s.risaModel];L.ant.forEach(a=>row.push(a[0],a[1],a[2]));
+      ran.push(hr,row);
+      const mh=['Site_ID','Tower_Model'],m=Math.max(1,L.mw.length);
+      for(let i=1;i<=m;i++)mh.push('MW_diam_'+i,'MW_Height_'+i);
+      const mr=[s.id,s.risaModel];L.mw.forEach(d=>mr.push(d[0],d[1]));
+      return buildXlsx([{name:'RAN',rows:ran},{name:'MW',rows:[[],[],[],[],mh,mr]}])}
+    const sh=(cmd,opt)=>desktop.childProcess.exec(cmd,opt||{});
+    async function cfg(dir){try{return JSON.parse((await desktop.fs.readFile(J(dir,'config.json'),'utf8')).replace(/^\uFEFF/,''))}catch(e){return {}}}
+    async function models(dir){try{return Object.keys(JSON.parse((await desktop.fs.readFile(J(dir,'tower_models.json'),'utf8')).replace(/^\uFEFF/,'')))}catch(e){return null}}
+    async function apiUp(port){try{const r=await sh('curl.exe -s -o NUL -m 3 -w "%{http_code}" http://127.0.0.1:'+port+'/');return r.stdout.trim()!=='000'&&r.stdout.trim()!==''}catch(e){return false}}
+    function runPy(dir,args,onLine){return new Promise((res,rej)=>{
+      const p=desktop.childProcess.spawn(J(dir,'.venv','Scripts','python.exe'),['-u',...args],{cwd:dir});let out='',err='';
+      const feed=(c,isErr)=>{if(isErr)err+=c;else out+=c;onLine(c)};
+      p.stdout.on('data',c=>feed(c,false));p.stderr.on('data',c=>feed(c,true));
+      p.on('error',e=>rej(e));p.on('close',code=>res({code,out,err}))})}
+    async function go(s,preview,paint){
+      const dir=ls('risaDir');
+      const L=collect(s);
+      if(!dir){state.msg='Enter the folder that contains Start_API.cmd first.';return paint()}
+      if(!s.risaModel){state.msg='Choose the RISA tower model first.';return paint()}
+      if(!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/.test(s.id)){state.msg='Site ID contains characters RISA file names cannot use.';return paint()}
+      if(!L.ant.length&&!L.mw.length){state.msg='This site has no usable equipment (antennas, RRUs or MW dishes with heights and azimuths).';return paint()}
+      state.running=true;state.log='';state.msg=preview?'Checking inputs…':'Running…';paint();
+      const add=c=>{state.log+=c;if(state.log.length>20000)state.log=state.log.slice(-20000);paint(true)};
+      try{
+        const stamp=new Date().toISOString().replace(/[-:T]/g,'').slice(0,14);
+        const run=J(dir,'register_runs',s.id+'_'+stamp);
+        await desktop.fs.mkdir(run,{recursive:true});
+        const xl=J(run,'tower_sites.xlsx');
+        await desktop.fs.writeFile(xl,new Uint8Array(await workbook(s,L).arrayBuffer()));
+        if(!preview){
+          const port=(await cfg(dir)).port||8765;
+          if(!(await apiUp(port))){
+            state.msg='Starting the RISA API…';paint();add('Starting API on port '+port+'\n');
+            const p=desktop.childProcess.spawn(J(dir,'.venv','Scripts','python.exe'),['app.py','--config','config.json'],{cwd:dir});
+            p.stderr.on('data',c=>add(c));window.__risaApi=p;
+            let ok=false;for(let i=0;i<20&&!ok;i++){await new Promise(r=>setTimeout(r,2000));ok=await apiUp(port)}
+            if(!ok)throw new Error('The API did not start. Run Start_API.cmd once by hand to see why.')}
+          state.msg='Running RISA Tower. Keep the PC unlocked; RISA opens and closes by itself.';paint()}
+        const r=await runPy(dir,['client_tower_batch.py','--workbook',xl,...(preview?['--preview']:[])],add);
+        if(r.code!==0)throw new Error((r.err||r.out).trim().split('\n').slice(-3).join(' ')||'The batch stopped.');
+        if(preview){state.msg='Inputs accepted: every antenna, RRU and dish exists in the catalogues.';state.running=false;return paint()}
+        const m=/Reports and summary:\s*(.+)/.exec(r.out);if(!m)throw new Error('Could not find the batch folder in the output.');
+        const batch=m[1].trim();let rec=null;
+        for(const d of await desktop.fs.readdir(batch)){if(!d.isDirectory)continue;
+          try{rec=JSON.parse((await desktop.fs.readFile(J(batch,d.name,'compression_results.json'),'utf8')).replace(/^\uFEFF/,''));break}catch(e){}}
+        if(!rec)throw new Error('The report was produced but no results were extracted. See '+batch);
+        const g={};let mx=null;Object.entries(rec.groups||{}).forEach(([k,v])=>{g[k]=v.status==='OK'?{u:v.utilization,sec:v.section,ht:v.height}:{st:v.status};if(v.status==='OK'&&(mx==null||v.utilization>mx))mx=v.utilization});
+        const out={at:new Date().toISOString(),model:s.risaModel,type:rec.structure_type,max:mx,groups:g,batch,report:rec.report,sig:sigOf(s,L),nAnt:L.ant.length,nMw:L.mw.length};
+        await enqueue(()=>db.doc('sites/'+s.id).update({risa:out}));
+        state.msg='Analysis finished.';
+      }catch(e){state.msg='Stopped: '+(e&&e.message||e)}
+      state.running=false;paint()}
+    window.risaCard=(s,ro)=>{
+      const cur=sites[s.id]||s,box=h('div',{class:'card',style:'margin-top:12px'});
+      const draw=(logOnly)=>{
+        const live=sites[s.id]||s,L=collect(live),R=live.risa;
+        const ta=box.querySelector('textarea');if(logOnly&&ta){ta.value=state.log;ta.scrollTop=ta.scrollHeight;const m=box.querySelector('.rmsg');if(m)m.textContent=state.msg;return}
+        const dirI=h('input',{type:'text',placeholder:'C:\\path\\to\\RISA API folder',value:ls('risaDir'),style:'width:100%'});
+        dirI.onchange=()=>{ss('risaDir',dirI.value.trim());loadModels()};
+        const dl=h('datalist',{id:'risa-models'}),mi=h('input',{type:'text',list:'risa-models',placeholder:'e.g. 30M-HAT-VALM-MD-SL-PLAT',value:live.risaModel||'',disabled:ro,style:'width:100%'});
+        mi.onchange=()=>{const v=mi.value.trim();enqueue(()=>db.doc('sites/'+s.id).update({risaModel:v})).then(()=>toast('RISA model saved'))};
+        (models.cache||[]).forEach(k=>dl.append(h('option',{value:k})));
+        box.replaceChildren(h('div',{style:'font-weight:650',text:'Structural analysis (RISA Tower)'}),
+          h('div',{style:'font-size:12px;color:var(--muted);margin-top:2px',text:'Sends this site’s tower model and installed equipment to your local RISA API and reads back the utilization ratios.'}),
+          h('div',{class:'fgrid',style:'margin-top:10px'},h('div',{},h('label',{class:'f',text:'RISA tower model (.eri)'}),mi,dl),h('div',{},h('label',{class:'f',text:'RISA API folder (this PC)'}),dirI)),
+          h('div',{style:'font-size:12px;margin-top:8px',text:'Loads to send: '+L.ant.length+' antenna/RRU · '+L.mw.length+' MW dish'+(L.mw.length===1?'':'es')}),
+          ...L.warn.map(w=>h('div',{style:'font-size:12px;color:var(--warn)',text:'⚠ '+w})));
+        if(!ro)box.append(h('div',{class:'row',style:'margin-top:8px'},
+          h('button',{class:'btn small',text:'Check inputs',disabled:state.running,onclick:()=>go(live,true,draw)}),
+          h('button',{class:'btn primary',text:state.running?'Running…':'Run analysis',disabled:state.running,onclick:()=>go(live,false,draw)})));
+        box.append(h('div',{class:'rmsg',style:'font-size:12px;margin-top:6px',text:state.msg}));
+        if(state.log||state.running)box.append(h('textarea',{readonly:true,style:'width:100%;height:110px;margin-top:6px;font:11px/1.35 ui-monospace,Consolas,monospace',value:state.log}));
+        if(R){const ok=R.max!=null&&R.max<=1,stale=R.sig!==sigOf(live,L);
+          box.append(h('div',{style:'margin-top:10px;padding-top:10px;border-top:1px solid var(--line,#8884)'},
+            h('div',{style:'display:flex;gap:10px;align-items:baseline;flex-wrap:wrap'},h('span',{style:'font-weight:650',text:'Last result'}),
+              h('span',{style:'font-size:20px;font-weight:700;color:'+(R.max==null?'var(--muted)':ok?'var(--ok)':'var(--bad)'),text:R.max==null?'—':R.max.toFixed(3)}),
+              h('span',{style:'font-size:12px',text:R.max==null?'no ratio extracted':ok?'within 1.00 (provisional)':'over 1.00'}),
+              h('span',{style:'font-size:12px;color:var(--muted)',text:new Date(R.at).toLocaleString()+' · '+R.model})),
+            stale?h('div',{style:'font-size:12px;color:var(--warn)',text:'⚠ Model or equipment changed since this run. Run again.'}):null,
+            h('table',{style:'font-size:12px;margin-top:6px;border-collapse:collapse'},...Object.entries(R.groups||{}).filter(([k,v])=>v.u!=null).map(([k,v])=>h('tr',{},h('td',{style:'padding:2px 14px 2px 0',text:k}),h('td',{style:'padding:2px 14px 2px 0;font-weight:650',text:v.u.toFixed(3)}),h('td',{style:'padding:2px 14px 2px 0;color:var(--muted)',text:(v.sec||'')+(v.ht?' @ '+v.ht+' m':'')})))),
+            h('div',{class:'row',style:'margin-top:6px'},h('button',{class:'btn small',text:'Open report',onclick:()=>desktop.shell.openPath(R.report).catch(e=>toast('Could not open: '+e.message))}),h('button',{class:'btn small',text:'Show folder',onclick:()=>desktop.shell.showItemInFolder(R.report).catch(()=>{})})),
+            h('div',{style:'font-size:11px;color:var(--muted);margin-top:6px',text:'Ratios come from the RISA report. A ratio at or below 1.00 is not a design sign-off: review the full RISA results.'})))}};
+      const loadModels=async()=>{const d=ls('risaDir');if(!d)return;const m=await models(d);if(m){models.cache=m;const dl=box.querySelector('#risa-models');if(dl)dl.replaceChildren(...m.map(k=>h('option',{value:k})))}};
+      draw();loadModels();return box};
+    try{if(typeof renderAll==='function')renderAll()}catch(e){}
+  }
   try{
     if((await desktop.install.state())==='available'){
       const b=document.createElement('button');b.className='btn small';b.textContent='Install as app';

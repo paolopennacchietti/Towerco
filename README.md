@@ -40,3 +40,14 @@ Open `Site_Milestone_Register_Standalone.html` directly in a modern browser. It 
 - Never mutate objects returned by `d.data()`; copy first.
 - In the artifact, writes go through `enqueue()`; capabilities declared on publish: assets, db, desktop, downloads, mcp (Google Sheets), user.
 - If you later split the file into modules, keep the embedded dataset sections intact; they are large.
+
+## RISA Tower structural analysis
+On the Civil Works tabs (6 for ground-based towers, 7 for rooftop) the register shows a **Structural analysis (RISA Tower)** card. It sends the site's tower model and installed antennas, RRUs and MW dishes (model, height, azimuth) to a local RISA API and shows the utilization ratios and a link to the RISA report.
+
+- Works only in the installed Claude desktop app with full access allowed (the page manifest requests `full-access`). In a normal browser the card shows a note instead.
+- Set the RISA tower model (.eri) and the RISA API folder on the card. Items missing a model, height or azimuth are skipped and listed as warnings.
+- A ratio at or below 1.00 is not a design sign-off: review the full RISA results.
+- Code: the RISA block inside the module script at the end of `index.html`, and the `window.risaCard` call in `structPanel`.
+
+## Export All
+The Export menu has **Export All: one row per site, every tab (.xlsx)**. It writes `Export_All.xlsx` with one sheet and one row per site. Columns follow the register's tab order and each header starts with the tab name. Milestone tabs give Planned date, Actual date, Status, Notes and Documents per milestone; Search Ring adds up to eight candidates; Tenant Equipment gives counts, EPA and one equipment-list cell per tenant.
