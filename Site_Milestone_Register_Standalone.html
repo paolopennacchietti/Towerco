@@ -528,7 +528,11 @@ const EQ=JSON.parse(document.getElementById('eq-data').textContent);
 const EQT={ANTENNA:'Antenna / AAU',RRU:'RRU / radio',FILTER_COMBINER:'Filter / combiner',MW_DISH:'MW dish'};
 const MWD=[0,0.2,0.3,0.6,0.9,1,1.2,1.8,2.4,3,3.6];
 const mwName=d=>d?'MW dish '+d+' m':'MW dish (diameter TBD)';
-const eqRec=(t,m)=>EQ.find(e=>e.t===t&&e.m===m);
+const eqKey=s=>String(s==null?'':s).toLowerCase().replace(/\([^)]*\)/g,'').replace(/[^a-z0-9]/g,'');
+/* Names used in imported data that differ from the catalog name */
+const EQ_ALIAS={genericrrucoupled:'RRU_GENERIC_COUPLED',genericrrusingle:'RRU_GENERIC_SINGLE',air3218b42interleaved:'Interleaved AIR 3218 B42',interleavedair3218:'Interleaved AIR 3218 B42'};
+let EQK=null;
+const eqRec=(t,m)=>{const x=EQ.find(e=>e.t===t&&e.m===m);if(x)return x;if(m==null||m==='')return undefined;if(!EQK){EQK={};EQ.forEach(e=>{const k=e.t+'|'+eqKey(e.m);if(!(k in EQK))EQK[k]=e})}const k=eqKey(m),a=EQ_ALIAS[k];return (a&&EQ.find(e=>e.t===t&&e.m===a))||EQK[t+'|'+k]};
 const eqDim=(t,m)=>{const x=eqRec(t,m);return x&&x.h?x.h+' x '+x.w+' x '+x.d+' mm':x&&x.d0?x.d0.join(' x ')+' mm':''};
 /* EPA: the table gives EPA-3S for a group of 3 antennas at 120 deg and EPA-4S (= 4/3 x EPA-3S) for 4 at 90 deg, same height.
    So one unit counts EPA-3S / 3, and a line of q units counts q x EPA-3S / 3. */
@@ -566,7 +570,7 @@ function epaSummary(L){
 const curEq=sid=>(sites[sid]&&sites[sid].equip)||[];
 function saveEq(sid,arr){return enqueue(()=>db.doc('sites/'+sid).update({equip:arr}))}
 const ownerOf=e=>TENANTS.includes(e.o)?e.o:TENANTS[0];
-function tenSum(L,N){let tot=0,norm=0,miss=0,noH=0,units=0;const g={};L.forEach(e=>{const q=e.q||1;units+=q;const v=epaLine(e);if(v==null){miss+=q;return}tot+=v;const k=e.ht==null?'n/a':String(e.ht);g[k]=(g[k]||0)+v;const nv=normLine(e,N.h);if(nv!=null)norm+=nv;else noH++});return{tot,norm,miss,noH,units,g}}
+function tenSum(L,N){let tot=0,norm=0,miss=0,noH=0,units=0;const g={};L.forEach(e=>{if(e.m==='0'||e.m===0)return;const q=e.q||1;units+=q;const v=epaLine(e);if(v==null){miss+=q;return}tot+=v;const k=e.ht==null?'n/a':String(e.ht);g[k]=(g[k]||0)+v;const nv=normLine(e,N.h);if(nv!=null)norm+=nv;else noH++});return{tot,norm,miss,noH,units,g}}
 function lineActs(s,e){
   const box=h('div',{class:'row',style:'gap:6px;flex-wrap:wrap;justify-content:flex-end'});
   const rm=rmBtn(()=>saveEq(s.id,curEq(s.id).filter(x=>x.id!==e.id)));
