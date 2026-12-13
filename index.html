@@ -397,9 +397,10 @@ function powerRows(L){const NE=Math.min(8,Math.max(2,...L.map(s=>((s.pw||{}).enc
 
 /* ---------- billing (Ooredoo monthly fees) ---------- */
 const BIL_TAB='Billing';
-const BILL={GBT:8320.04,RTT:8244.89,tower:23.68,ground:405,rack:608,om:771.32,energy:1735.46,resT:10,resG:12,resR:5,
+const BILL={GBT:8320.04,RTT:8244.89,tower:23.68,ground:405,rack:608,om:771.32,energy:1735.46,vf:2500,resT:10,resG:12,resR:5,
   colo:{Acquired:0.125,BTS:0.125,Existing:0.0625},cons1:0.2,cons2:0.1,ans:0.3,stratMax:1.7,idx:0.5};
 const BCAT=['Acquired','BTS','Existing'];
+const tfee=(b,t)=>t==='Vodafone Qatar'?BILL.vf:b[TT_FEE[t]];
 const BKEYS=['cat','cpi','yrs','gnd','racks','rkb','rki','rkbb','strat','smult','ans','colo','cons','cstart','fv','fm','fk','litres','dcost','share','dc','esvc'];
 let BILLM=new Date().toISOString().slice(0,7);
 const BDRAFT={};
@@ -434,7 +435,7 @@ function billCalc(s,ym){
   const ov=b.colo||'Auto',vf=TT_TEN.filter(t=>ttOf(s,t)==='Cash'&&E.some(e=>ownerOf(e)===t));const colo=ov==='Yes'||(ov!=='No'&&vf.length>0);
   const cp=BILL.colo[b.cat]||0;if(colo&&!b.cat)W.push('Colocation discount needs the site category.');
   let cr=1,crTxt='';D.vf=vf;
-  if(colo&&vf.length){const miss=vf.filter(t=>b[TT_FEE[t]]===''||b[TT_FEE[t]]==null),fee=vf.reduce((a,t)=>a+(Number(b[TT_FEE[t]])||0),0),
+  if(colo&&vf.length){const miss=vf.filter(t=>tfee(b,t)===''||tfee(b,t)==null),fee=vf.reduce((a,t)=>a+(Number(tfee(b,t))||0),0),
       ep=vf.reduce((a,t)=>{const S=tenSum(E.filter(e=>ownerOf(e)===t),N);return a+((N.na||N.err)?S.tot:S.norm)},0),oo=D.base/BILL.resT;
     D.vfEpa=ep;D.orate=oo;
     if(miss.length)W.push('Enter the monthly fee paid by '+miss.join(', ')+'. The full colocation discount is applied until then.');
@@ -472,7 +473,7 @@ function billPanel(s){
   const adj=[sel('Strategic Site (consent to multi-tenant withheld)','strat',['Yes','No'])];if(b.strat==='Yes')adj.push(num('Premium multiplier (max '+BILL.stratMax+')','smult',String(BILL.stratMax),BILL.stratMax));
   adj.push(sel('Active Network Sharing (+30%, automatic when a tenant is of type Active Sharing)','ans',['Auto','Yes','No']),sel('Colocation with a 2nd MNO','colo',['Auto','Yes','No']),sel('Consolidation (2 sites merged into this one)','cons',['Yes','No']));if(b.cons==='Yes')adj.push(dat('Consolidation start date','cstart'));
   wrap.append(sec('Premiums and discounts',adj));
-  wrap.append(sec('Fees paid by other tenants (used for the colocation discount of Cash tenants)',TT_TEN.map(t=>num('Monthly fee paid by '+t+' (LC) · '+ttOf(s,t),TT_FEE[t],ttOf(s,t)==='Cash'?'amount per month':'only used for Cash tenants'))));
+  wrap.append(sec('Fees paid by other tenants (used for the colocation discount of Cash tenants)',TT_TEN.map(t=>t==='Vodafone Qatar'?h('div',{},h('label',{class:'f',text:'Monthly fee paid by '+t+' (LC) · '+ttOf(s,t)}),h('div',{style:'padding:9px 0;font-weight:650',text:fm(BILL.vf)+' (fixed rate for all sites)'})):num('Monthly fee paid by '+t+' (LC) · '+ttOf(s,t),TT_FEE[t],ttOf(s,t)==='Cash'?'amount per month':'only used for Cash tenants'))));
   wrap.append(h('div',{class:'meta',text:'Colocation: '+(C.coloOn?'applies':'does not apply')+(b.colo&&b.colo!=='Auto'?' (set manually)':' (automatic: a tenant of type Cash has equipment in Tenant Equipment; Barter, Public Service and Active Sharing tenants never get the discount). Ooredoo pays the base rental for '+BILL.resT+' m², so its rate is base rental ÷ '+BILL.resT+' per m². The discount is reduced in proportion when the cash tenant pays less per m² of its normalized EPA')+'.'}));
   wrap.append(sec('Energy',[sel('Energy service site','esvc',['Yes','No']),num('Diesel used in the month (litres)','litres'),num('Reference diesel cost (LC per litre)','dcost'),num('Ooredoo share of the diesel (%)','share','100',100),num('DC fee (LC, from Table A-4)','dc')]));
   const rows=[['Base rental fee',C.baseDetail,C.base],['Excess tower space',C.towerDetail,C.tower],['Excess ground space',C.groundDetail,C.ground],['Excess shelter space',C.racksDetail,C.racks],
@@ -556,10 +557,10 @@ function eqPanel(s){
   wrap.append(h('div',{style:'font-weight:650;margin-top:14px',text:teT}),h('div',{style:'font-size:12px;color:var(--muted)',text:Lt.length?'EPA '+f3(T.tot)+' m²'+(ks.length?' ('+ks.map(k=>(k==='n/a'?'height not set':'at '+k+' m')+': '+f3(T.g[k])+' m²').join(' · ')+')':'')+' · normalized '+nv(T)+(T.miss?' · '+T.miss+' unit'+(T.miss>1?'s':'')+' without EPA not counted (MW dish diameter TBD, or a model without dimensions)':''):'No equipment for this tenant yet.'}));
   if(teT!==TENANTS[0]&&TT_TEN.includes(teT)){const cur=ttOf(s,teT),stored=((sites[s.id]||s).tt||{})[teT],sel=h('select',{'aria-label':'Tenant type',disabled:ro,style:'max-width:240px'},...TT_TYPES.map(v=>h('option',{value:v,text:v})));sel.value=cur;
     sel.onchange=()=>enqueue(()=>db.doc('sites/'+s.id).update({tt:{[teT]:sel.value}})).then(()=>toast('Tenant type saved'));
-    const fk=TT_FEE[teT],fv=((sites[s.id]||s).bill||{})[fk],fin=h('input',{type:'number',min:'0',step:'any',inputmode:'decimal',disabled:ro,value:fv===''||fv==null?'':fv,placeholder:'amount per month',style:'max-width:240px'});
+    const fk=TT_FEE[teT],fixedF=teT==='Vodafone Qatar',fv=fixedF?BILL.vf:((sites[s.id]||s).bill||{})[fk],fin=h('input',{type:'number',min:'0',step:'any',inputmode:'decimal',disabled:ro||fixedF,value:fv===''||fv==null?'':fv,placeholder:'amount per month',style:'max-width:240px'});
     fin.onchange=()=>{const v=fin.value;if(v!==''&&(!isFinite(Number(v))||Number(v)<0)){toast('Enter a positive amount');fin.value=fv==null?'':fv;return}enqueue(()=>db.doc('sites/'+s.id).update({bill:{[fk]:v===''?'':Number(v)}})).then(()=>toast('Fee saved'))};
     wrap.append(h('div',{style:'margin-top:10px;max-width:460px'},h('label',{class:'f',text:'Tenant type'}),sel,h('div',{class:'meta',style:'margin-top:4px',text:TT_NOTE[cur]+(stored?'':' (default, not yet set for this site)')}),
-      h('label',{class:'f',style:'margin-top:10px',text:'Monthly fee paid by '+teT+' (LC)'}),fin,h('div',{class:'meta',style:'margin-top:4px',text:'Used for the Ooredoo colocation discount when the type is Cash: the discount is reduced if this tenant pays less per m² of normalized EPA than Ooredoo.'})))}
+      h('label',{class:'f',style:'margin-top:10px',text:'Monthly fee paid by '+teT+' (LC)'+(fixedF?' · fixed rate for all sites':'')}),fin,h('div',{class:'meta',style:'margin-top:4px',text:'Used for the Ooredoo colocation discount when the type is Cash: the discount is reduced if this tenant pays less per m² of normalized EPA than Ooredoo.'})))}
   const eqRow=e=>wrap.append(h('div',{class:'doc'},h('div',{class:'ic',text:(e.t==='ANTENNA'?'ANT':e.t==='RRU'?'RRU':e.t==='FILTER_COMBINER'?'FLT':e.t==='MW_DISH'?'MW':'OTH')}),
     h('div',{class:'grow'},h('div',{text:e.m+(e.q>1?'  × '+e.q:'')}),h('div',{class:'meta',text:[EQT[e.t]||e.t,e.c?'Not in approved list':null,e.ht!=null?'mounted at '+e.ht+' m':null,e.az!=null?'azimuth '+e.az+'°':null,itemDim(e),epaLine(e)!=null?'EPA '+f3(epaLine(e))+' m²'+(normLine(e,N.h)!=null?' · normalized '+f3(normLine(e,N.h))+' m²':N.na?' · normalized: Not Applicable':''):'EPA not available',e.n].filter(Boolean).join(' · ')})),
     ro?null:lineActs(s,e)));
@@ -1483,7 +1484,7 @@ async function exportBilling(ym){
     LN(c).forEach(x=>{if(x[1])lines.push([ym,s.id,s.name,rgn,s.zone||'',cat,c.cls||'',x[0],x[1],x[2]||''])});
     const v=[c.base,c.tower,c.ground,c.racks,c.lease0,c.strat,c.ans,c.colo,c.cons,c.lease,c.om,c.energy,c.fuel,c.dc,c.total];
     sum.push([ym,s.id,s.name,s.region||'',rgn,s.zone||'',cat,c.cls||'',...v,r2(c.norm||0),num(b.cpi),num(b.yrs),num(b.gnd),num(b.rkb),num(b.rki),num(b.rkbb),b.strat||'',num(b.smult),b.ans||'Auto',b.colo||'Auto',b.cons||'',b.cstart||'',
-      ttOf(s,'Vodafone Qatar'),num(b.fv),ttOf(s,'MOI'),num(b.fm),ttOf(s,'Kahramaa'),num(b.fk),b.esvc||'',num(b.litres),num(b.dcost),b.share===''||b.share==null?'':num(b.share),c.W.join(' ')]);
+      ttOf(s,'Vodafone Qatar'),c.vf&&c.vf.includes('Vodafone Qatar')?BILL.vf:'',ttOf(s,'MOI'),num(b.fm),ttOf(s,'Kahramaa'),num(b.fk),b.esvc||'',num(b.litres),num(b.dcost),b.share===''||b.share==null?'':num(b.share),c.W.join(' ')]);
     v.forEach((x,i)=>{tot[i]+=x});
     const g=(o,k)=>{const e=o[k]||(o[k]={n:0,lease:0,total:0});e.n++;e.lease+=c.lease;e.total+=c.total};g(byCat,cat);g(byRgn,rgn||'Not set');
     if(c.W.length)warn++;if(!c.total)zero++});
@@ -1491,7 +1492,7 @@ async function exportBilling(ym){
     ['Charge','Total (LC)'],['Base rental',r2(tot[0])],['Excess tower space',r2(tot[1])],['Excess ground space',r2(tot[2])],['Excess shelter space (racks)',r2(tot[3])],['Lease fees before adjustments',r2(tot[4])],['Strategic Site premium',r2(tot[5])],['Active Network Sharing',r2(tot[6])],['Colocation discount',r2(tot[7])],['Consolidation discount',r2(tot[8])],['Lease fees payable',r2(tot[9])],['O&M fee',r2(tot[10])],['Energy service fee',r2(tot[11])],['Fuel / diesel fee',r2(tot[12])],['DC fee',r2(tot[13])],['Total monthly bill',r2(tot[14])],[],
     ['Site category','Sites','Lease fees payable (LC)','Total monthly bill (LC)'],...Object.keys(byCat).sort().map(k=>[k,byCat[k].n,r2(byCat[k].lease),r2(byCat[k].total)]),[],
     ['Region','Sites','Lease fees payable (LC)','Total monthly bill (LC)'],...Object.keys(byRgn).sort().map(k=>[k,byRgn[k].n,r2(byRgn[k].lease),r2(byRgn[k].total)])];
-  const R=[['Rate / parameter','Value'],['Billing month',ym],['Generated on',new Date().toISOString().slice(0,10)],['Base rental, ground-based tower (LC)',BILL.GBT],['Base rental, rooftop tower (LC)',BILL.RTT],['Excess tower space (LC per m² × m height)',BILL.tower],['Excess ground space (LC per m²)',BILL.ground],['Excess rack (LC per rack)',BILL.rack],['O&M fee (LC)',BILL.om],['Energy service fee (LC)',BILL.energy],['Reserved tower space (m²)',BILL.resT],['Reserved ground space (m²)',BILL.resG],['Reserved racks',BILL.resR],['Colocation discount, Acquired',BILL.colo.Acquired],['Colocation discount, BTS',BILL.colo.BTS],['Colocation discount, Existing',BILL.colo.Existing],['Consolidation discount, first 48 months',BILL.cons1],['Consolidation discount, after 48 months',BILL.cons2],['Active Network Sharing premium',BILL.ans],['Strategic Site maximum multiplier',BILL.stratMax],['CPI indexation share',BILL.idx]];
+  const R=[['Rate / parameter','Value'],['Billing month',ym],['Generated on',new Date().toISOString().slice(0,10)],['Base rental, ground-based tower (LC)',BILL.GBT],['Base rental, rooftop tower (LC)',BILL.RTT],['Excess tower space (LC per m² × m height)',BILL.tower],['Excess ground space (LC per m²)',BILL.ground],['Excess rack (LC per rack)',BILL.rack],['O&M fee (LC)',BILL.om],['Energy service fee (LC)',BILL.energy],['Vodafone Qatar monthly fee, Cash tenant (LC)',BILL.vf],['Reserved tower space (m²)',BILL.resT],['Reserved ground space (m²)',BILL.resG],['Reserved racks',BILL.resR],['Colocation discount, Acquired',BILL.colo.Acquired],['Colocation discount, BTS',BILL.colo.BTS],['Colocation discount, Existing',BILL.colo.Existing],['Consolidation discount, first 48 months',BILL.cons1],['Consolidation discount, after 48 months',BILL.cons2],['Active Network Sharing premium',BILL.ans],['Strategic Site maximum multiplier',BILL.stratMax],['CPI indexation share',BILL.idx]];
   const dl=await claude.use('downloads');if(!dl){toast('Downloads aren’t available in this view.');return}
   try{await dlSave(dl,{filename:'Billing_'+ym+'.xlsx',data:buildXlsx([{name:'Invoice lines',rows:lines},{name:'Site summary',rows:sum},{name:'Totals',rows:T},{name:'Rates',rows:R}])});
     toast('Billing export saved for '+ym+': '+L.length+' site'+(L.length===1?'':'s')+', '+(lines.length-1)+' invoice lines'+(warn?', '+warn+' with warnings':'')+'.')}
