@@ -51,3 +51,6 @@ On the Civil Works tabs (6 for ground-based towers, 7 for rooftop) the register 
 
 ## Export All
 The Export menu has **Export All: one row per site, every tab (.xlsx)**. It writes `Export_All.xlsx` with one sheet and one row per site. Columns follow the register's tab order and each header starts with the tab name. Milestone tabs give Planned date, Actual date, Status, Notes and Documents per milestone; Search Ring adds up to eight candidates; Tenant Equipment gives counts, EPA and one equipment-list cell per tenant.
+
+## Billing export
+The Export menu has **Billing export: charges for a chosen month (.xlsx)**. Pick a billing month and it writes `Billing_<month>.xlsx` with four sheets: **Invoice lines** (one row per site and charge, with the calculation), **Site summary** (one row per site with every charge, the billing inputs and warnings), **Totals** (grand totals and totals by site category and region) and **Rates** (the rate table used). Charges come from the same calculation as each site's Billing tab; sites with missing billing inputs are flagged in the Warnings column.
