@@ -54,3 +54,6 @@ The Export menu has **Export All: one row per site, every tab (.xlsx)**. It writ
 
 ## Billing export
 The Export menu has **Billing export: charges for a chosen month (.xlsx)**. Pick a billing month and it writes `Billing_<month>.xlsx` with four sheets: **Invoice lines** (one row per site and charge, with the calculation), **Site summary** (one row per site with every charge, the billing inputs and warnings), **Totals** (grand totals and totals by site category and region) and **Rates** (the rate table used). Charges come from the same calculation as each site's Billing tab; sites with missing billing inputs are flagged in the Warnings column.
+
+## Ooredoo EPA export
+The Export menu has **Ooredoo EPA export: equipment EPA per site, missing antennas in red (.xlsx)**. It writes `Ooredoo_EPA.xlsx` with three sheets: **EPA by item** (one row per Ooredoo equipment line per site: model, units, mounting height, azimuth, dimensions, EPA and normalized EPA), **Site summary** (one row per site with totals) and **Not in antenna database** (each missing antenna model with units and sites). Antenna entries whose model is not in the antenna database are highlighted in red.

@@ -1422,17 +1422,17 @@ function zipStore(files){const enc=new TextEncoder(),parts=[],cd=[];let off=0;co
   return new Blob([...parts,...cp,end],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
 const xe=v=>String(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const xcol=i=>{let n=i+1,s='';while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s};
-function sheetXml(rows){const w=[];rows.forEach(r=>r.forEach((v,i)=>{const l=v==null?0:String(v).length;w[i]=Math.max(w[i]||8,Math.min(60,l+2))}));
-  const body=rows.map((r,ri)=>'<row r="'+(ri+1)+'">'+r.map((v,ci)=>{if(v==null||v==='')return '';const ref=xcol(ci)+(ri+1);
-    if(typeof v==='number'&&isFinite(v))return '<c r="'+ref+'"><v>'+v+'</v></c>';
-    return '<c r="'+ref+'"'+(ri===0?' s="1"':'')+' t="inlineStr"><is><t xml:space="preserve">'+xe(v)+'</t></is></c>'}).join('')+'</row>').join('');
+function sheetXml(rows){const w=[];rows.forEach(r=>r.forEach((v,i)=>{if(v&&typeof v==='object')v=v.v;const l=v==null?0:String(v).length;w[i]=Math.max(w[i]||8,Math.min(60,l+2))}));
+  const body=rows.map((r,ri)=>'<row r="'+(ri+1)+'">'+r.map((v,ci)=>{let red=false;if(v&&typeof v==='object'){red=!!v.red;v=v.v}const ref=xcol(ci)+(ri+1);if(v==null||v==='')return red?'<c r="'+ref+'" s="2"/>':'';
+    if(typeof v==='number'&&isFinite(v))return '<c r="'+ref+'"'+(red?' s="2"':'')+'><v>'+v+'</v></c>';
+    return '<c r="'+ref+'"'+(red?' s="2"':ri===0?' s="1"':'')+' t="inlineStr"><is><t xml:space="preserve">'+xe(v)+'</t></is></c>'}).join('')+'</row>').join('');
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+w.map((x,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+x+'" customWidth="1"/>').join('')+'</cols><sheetData>'+body+'</sheetData></worksheet>'}
 function buildXlsx(sheets){const R='http://schemas.openxmlformats.org/officeDocument/2006/relationships',N='http://schemas.openxmlformats.org/spreadsheetml/2006/main',H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
   const f=[{n:'[Content_Types].xml',d:H+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+sheets.map((_,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('')+'</Types>'},
    {n:'_rels/.rels',d:H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="'+R+'/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
    {n:'xl/workbook.xml',d:H+'<workbook xmlns="'+N+'" xmlns:r="'+R+'"><sheets>'+sheets.map((s,i)=>'<sheet name="'+xe(s.name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets></workbook>'},
    {n:'xl/_rels/workbook.xml.rels',d:H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+sheets.map((_,i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+R+'/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rId'+(sheets.length+1)+'" Type="'+R+'/styles" Target="styles.xml"/></Relationships>'},
-   {n:'xl/styles.xml',d:H+'<styleSheet xmlns="'+N+'"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'},
+   {n:'xl/styles.xml',d:H+'<styleSheet xmlns="'+N+'"><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FF9C0006"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFC7CE"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'},
    ...sheets.map((s,i)=>({n:'xl/worksheets/sheet'+(i+1)+'.xml',d:sheetXml(s.rows)}))];
   return zipStore(f)}
 async function exportXlsx(){
@@ -1532,6 +1532,35 @@ async function exportBilling(ym){
   try{await dlSave(dl,{filename:'Billing_'+ym+'.xlsx',data:buildXlsx([{name:'Invoice lines',rows:lines},{name:'Site summary',rows:sum},{name:'Totals',rows:T},{name:'Rates',rows:R}])});
     toast('Billing export saved for '+ym+': '+L.length+' site'+(L.length===1?'':'s')+', '+(lines.length-1)+' invoice lines'+(warn?', '+warn+' with warnings':'')+'.')}
   catch(e){if(e&&e.code!=='cancelled')toast('Couldn’t save the file'+(e&&(e.code||e.message)?' ('+(e.code||e.message)+')':'')+'. Try opening the register in its own browser tab.')}}
+/* Ooredoo EPA export: EPA of Ooredoo's equipment for each site; antennas missing from the antenna database are in red */
+async function exportOoredooEpa(){
+  const L=siteList();if(!L.length){toast('No sites to export.');return}
+  const OO='Ooredoo Qatar',r4=v=>Math.round(v*10000)/10000,RD=v=>({v:v,red:true});
+  const lines=[['Site ID','Site name','Structure class','Nominal height (m)','Equipment type','Model','Name / sector','Units','Mounting height (m)','Azimuth (°)','In antenna database','Dimensions H × W × D (mm)','Dimensions source','EPA (m²)','Normalized EPA (m²)','Note']];
+  const sum=[['Site ID','Site name','Structure class','Nominal height (m)','Ooredoo units','Antenna units','Antenna units not in database','EPA (m²)','Normalized EPA (m²)','Notes','Antenna models not in database']];
+  const miss={};let nSites=0,nBad=0;
+  L.forEach(s=>{const E=s.equip||[];const N=nomH(s);if(E.length)epaPrep(E);
+    const O=E.filter(e=>ownerOf(e)===OO);if(!O.length)return;nSites++;
+    const cls=s.structure||'',nh=N.na?'Not Applicable':N.h==null?'':r4(N.h);
+    let bad=0,ant=0;const badModels=[];
+    O.forEach(e=>{const q=Math.max(1,Math.round(Number(e.q))||1),isA=e.t==='ANTENNA',inDb=isA?!!eqRec('ANTENNA',e.m):null,x=epaRec(e);
+      const dims=x&&x.h?x.h+' × '+x.w+' × '+x.d:eqDim(e.t,e.m).replace(/ x /g,' × ').replace(/ mm$/,'')||'';
+      const src=e.t==='MW_DISH'?'MW dish table':eqRec(e.t,e.m)?'Database':x?'Entered':'Missing';
+      const v=epaLine(e),nv=(N.na||N.err)?null:normLine(e,N.h);
+      const note=[v==null?'No EPA: model not in the database and no dimensions entered':'',e.ht==null?'No mounting height':'',isA&&!inDb?(x?'Not in antenna database (dimensions entered by hand)':'Not in antenna database'):''].filter(Boolean).join('; ');
+      const row=[s.id,s.name,cls,nh,EQT[e.t]||e.t,e.m||'',e.n||'',q,e.ht==null?'':e.ht,e.az==null?'':e.az,isA?(inDb?'Yes':'No'):'n/a',dims,src,v==null?'':r4(v),nv==null?'':r4(nv),note];
+      const red=isA&&!inDb;if(isA)ant+=q;if(red){bad+=q;nBad+=q;if(!badModels.includes(e.m))badModels.push(e.m);const k=e.m||'(blank)',m=miss[k]||(miss[k]={units:0,sites:new Set()});m.units+=q;m.sites.add(s.id)}
+      lines.push(red?row.map(RD):row)});
+    const T=tenSum(O,N),notes=[N.err?N.err:'',T.miss?T.miss+' unit(s) without EPA':'',T.noH?T.noH+' line(s) without mounting height':''].filter(Boolean).join('; ');
+    const srow=[s.id,s.name,cls,nh,T.units,ant,bad,r4(T.tot),(N.na||N.err)?(N.na?'Not Applicable':''):r4(T.norm),notes,badModels.join(' | ')];
+    sum.push(bad?srow.map((v,i)=>i===6||i===10||i===0||i===1?RD(v):v):srow)});
+  const mm=[['Antenna model not in database','Units','Sites','Site IDs']];
+  Object.keys(miss).sort((a,b)=>miss[b].units-miss[a].units||a.localeCompare(b)).forEach(k=>{const m=miss[k],ids=[...m.sites];mm.push([RD(k),RD(m.units),RD(ids.length),RD(ids.slice(0,40).join(', ')+(ids.length>40?' … (+'+(ids.length-40)+' more)':''))])});
+  if(mm.length===1)mm.push(['All Ooredoo antennas were found in the database.','','','']);
+  const dl=await claude.use('downloads');if(!dl){toast('Downloads aren’t available in this view.');return}
+  try{await dlSave(dl,{filename:'Ooredoo_EPA.xlsx',data:buildXlsx([{name:'EPA by item',rows:lines},{name:'Site summary',rows:sum},{name:'Not in antenna database',rows:mm}])});
+    toast('Ooredoo EPA saved: '+nSites+' site'+(nSites===1?'':'s')+', '+(lines.length-1)+' equipment lines'+(nBad?', '+nBad+' antenna unit'+(nBad===1?'':'s')+' not in the database (red)':'')+'.')}
+  catch(e){if(e&&e.code!=='cancelled')toast('Couldn’t save the file'+(e&&(e.code||e.message)?' ('+(e.code||e.message)+')':'')+'. Try opening the register in its own browser tab.')}}
 function exportTracker(){
   const L=siteList();const head=['Site ID','Site name','OpCo / tenant','Site category','Structure','Structure detail','Landlord type','Order route','Acceptance path','Work order outcome','Area / district','On hold (Y)','Order start date','Target Completion Date'];
   const gap=Array(16).fill('');const rows=[head.concat(Array(16).fill('(calculated in Tracker)'),['Structure height (m)','Loading category','Latitude (decimal degrees)','Longitude (decimal degrees)'],MS.map(m=>m.id+' '+m.name))];
@@ -1601,7 +1630,7 @@ async function syncSheet(){
 }
 $('syncBtn').onclick=syncSheet;
 
-$('expBtn').onclick=e=>{e.stopPropagation();const mn=$('menu');if(!mn.hidden){mn.hidden=true;return}mn.replaceChildren(h('button',{text:'Export All: one row per site, every tab (.xlsx)',onclick:()=>{mn.hidden=true;exportAll()}}),h('button',{text:'Billing export: charges for a chosen month (.xlsx)',onclick:()=>{mn.hidden=true;openBillingExport()}}),h('button',{text:'Everything in one Excel workbook (.xlsx)',onclick:()=>{mn.hidden=true;exportXlsx()}}),h('button',{text:'Actual dates: paste into Tracker (CSV)',onclick:()=>{mn.hidden=true;exportTracker()}}),h('button',{text:'Full register with planned dates, notes, documents (CSV)',onclick:()=>{mn.hidden=true;exportRegister()}}),h('button',{text:'Search ring candidates (CSV)',onclick:()=>{mn.hidden=true;exportCands()}}),h('button',{text:'Site list with coordinates (CSV)',onclick:()=>{mn.hidden=true;exportSites()}}),h('button',{text:'Planned equipment (CSV)',onclick:()=>{mn.hidden=true;exportEquip()}}),h('button',{text:'Equipment per tenant, one tab each (.xlsx, antenna / RRU / MW layout)',onclick:()=>{mn.hidden=true;exportTenantFmt()}}),h('button',{text:'Register in import format (.xlsx) for bulk update',onclick:()=>{mn.hidden=true;exportImportFmt(false)}}));mn.hidden=false};
+$('expBtn').onclick=e=>{e.stopPropagation();const mn=$('menu');if(!mn.hidden){mn.hidden=true;return}mn.replaceChildren(h('button',{text:'Export All: one row per site, every tab (.xlsx)',onclick:()=>{mn.hidden=true;exportAll()}}),h('button',{text:'Billing export: charges for a chosen month (.xlsx)',onclick:()=>{mn.hidden=true;openBillingExport()}}),h('button',{text:'Ooredoo EPA export: equipment EPA per site, missing antennas in red (.xlsx)',onclick:()=>{mn.hidden=true;exportOoredooEpa()}}),h('button',{text:'Everything in one Excel workbook (.xlsx)',onclick:()=>{mn.hidden=true;exportXlsx()}}),h('button',{text:'Actual dates: paste into Tracker (CSV)',onclick:()=>{mn.hidden=true;exportTracker()}}),h('button',{text:'Full register with planned dates, notes, documents (CSV)',onclick:()=>{mn.hidden=true;exportRegister()}}),h('button',{text:'Search ring candidates (CSV)',onclick:()=>{mn.hidden=true;exportCands()}}),h('button',{text:'Site list with coordinates (CSV)',onclick:()=>{mn.hidden=true;exportSites()}}),h('button',{text:'Planned equipment (CSV)',onclick:()=>{mn.hidden=true;exportEquip()}}),h('button',{text:'Equipment per tenant, one tab each (.xlsx, antenna / RRU / MW layout)',onclick:()=>{mn.hidden=true;exportTenantFmt()}}),h('button',{text:'Register in import format (.xlsx) for bulk update',onclick:()=>{mn.hidden=true;exportImportFmt(false)}}));mn.hidden=false};
 $('impBtn').onclick=openImport;
 document.addEventListener('click',e=>{$('menu').hidden=true;if(!$('srch').contains(e.target)&&e.target!==$('gs'))$('srch').hidden=true});
 function runSearch(){const gs=$('gs'),srch=$('srch'),q=gs.value.trim().toLowerCase();if(!q){srch.hidden=true;return}
